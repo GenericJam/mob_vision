@@ -113,9 +113,26 @@ static CGImagePropertyOrientation vision_orientation(UIImageOrientation o) {
 
 // Requested codes → codes Vision supports, in order: an exact match wins
 // ("fr-FR"), else the language itself or its first supported regional
-// variant ("fr" → "fr-FR"; "fr-CA" → "fr-FR" when Vision has no fr-CA).
+// variant ("fr" → "fr-FR"; "fr-CA" → "fr-FR" when Vision has no fr-CA);
+// Chinese by script ("zh-TW" → "zh-Hant", "zh-CN" → "zh-Hans").
 // Unsupported codes are dropped (Vision fails the whole
 // request on one it does not know).
+// Vision names Chinese by script (zh-Hans, zh-Hant), apps often by region:
+// Taiwan, Hong Kong and Macau write Traditional, mainland China and Singapore
+// Simplified. nil when `code` isn't Chinese or names neither.
+static NSString *vision_chinese_script(NSString *code) {
+    NSArray<NSString *> *tags = [[code lowercaseString] componentsSeparatedByString:@"-"];
+    if (tags.count < 2 || ![tags[0] isEqualToString:@"zh"])
+        return nil;
+    for (NSString *t in tags) {
+        if ([@[ @"hant", @"tw", @"hk", @"mo" ] containsObject:t])
+            return @"zh-Hant";
+        if ([@[ @"hans", @"cn", @"sg" ] containsObject:t])
+            return @"zh-Hans";
+    }
+    return nil;
+}
+
 static NSArray<NSString *> *vision_languages(VNRecognizeTextRequest *req,
                                              NSArray<NSString *> *requested) {
     NSArray<NSString *> *supported = [req supportedRecognitionLanguagesAndReturnError:nil] ?: @[];
@@ -131,6 +148,15 @@ static NSArray<NSString *> *vision_languages(VNRecognizeTextRequest *req,
                 hit = s;
                 break;
             }
+        if (!hit) {
+            NSString *script = vision_chinese_script(want);
+            if (script)
+                for (NSString *s in supported)
+                    if ([s caseInsensitiveCompare:script] == NSOrderedSame) {
+                        hit = s;
+                        break;
+                    }
+        }
         if (!hit) {
             NSString *base = [[want componentsSeparatedByString:@"-"].firstObject lowercaseString];
             NSString *prefix = [base stringByAppendingString:@"-"];
