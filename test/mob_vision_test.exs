@@ -96,15 +96,38 @@ defmodule MobVisionTest do
       assert {:recognize_text, 3} in exports
     end
 
-    test "encode_request/2 builds the JSON the NIF expects, stringifying language hints" do
+    test "encode_request/2 builds the JSON the NIF expects, stringifying language codes" do
       json = MobVision.encode_request("/path/to/img.png", languages: [:en, "fr"])
       decoded = :json.decode(json)
-      assert decoded == %{"path" => "/path/to/img.png", "languages" => ["en", "fr"]}
+
+      assert decoded == %{
+               "path" => "/path/to/img.png",
+               "languages" => ["en", "fr"],
+               "words" => false,
+               "lines" => false
+             }
     end
 
-    test "encode_request/2 defaults languages to an empty list" do
+    test "encode_request/2 defaults to no languages and no boxes" do
       decoded = :json.decode(MobVision.encode_request("/a.jpg", []))
-      assert decoded == %{"path" => "/a.jpg", "languages" => []}
+
+      assert decoded == %{
+               "path" => "/a.jpg",
+               "languages" => [],
+               "words" => false,
+               "lines" => false
+             }
+    end
+
+    test "encode_request/2 asks the native side for word and line boxes only when set to true" do
+      assert %{"words" => true, "lines" => false} =
+               :json.decode(MobVision.encode_request("/a.jpg", words: true))
+
+      assert %{"words" => false, "lines" => true} =
+               :json.decode(MobVision.encode_request("/a.jpg", lines: true))
+
+      assert %{"words" => false, "lines" => false} =
+               :json.decode(MobVision.encode_request("/a.jpg", words: "yes", lines: 1))
     end
   end
 end

@@ -6,6 +6,32 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ---
 
+## [Unreleased]
+
+### Added
+- **`MobVision.Fake` and a host answer** (MOB-603). `config :mob_vision, backend:
+  MobVision.Fake` makes `recognize_text/3` answer in `mix test` with the device's
+  messages (`Fake.put_words/2`, `Fake.put_text/2`). With the default backend the
+  host no longer raises `nif_not_loaded`: it answers
+  `{:vision, :error, "unsupported"}`.
+- **Word and line boxes** (MOB-603). `recognize_text/3` takes `words: true`
+  and/or `lines: true` and then also delivers `{:vision, :words, words}` and
+  `{:vision, :lines, lines}` after the text: `[%{text, box: %{x, y, w, h},
+  confidence}]` in reading order, boxes normalized to the displayed image with
+  a top-left origin. iOS: `VNRecognizedText.boundingBox(for:)` per
+  whitespace-separated word, the observation box per line. Android: ML Kit
+  `Text.Element` / `Text.Line` boxes and confidences. `{:vision, :text, text}`
+  is unchanged and still comes first.
+- **Language codes on iOS.** `languages: ["en", "fr"]` now maps bare codes to
+  the regional variants Vision supports (`"fr"` → `"fr-FR"`) and drops codes it
+  does not support, instead of Vision failing the request.
+
+### Changed
+- Both platforms now apply the file's EXIF orientation before recognizing, so
+  text in a photo taken sideways reads upright and boxes match the image as
+  displayed (iOS hands the orientation to Vision; Android decodes the file and
+  rotates the bitmap before ML Kit).
+
 ## [0.1.3] - 2026-10-09
 
 ### Added

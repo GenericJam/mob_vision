@@ -126,6 +126,82 @@ export fn Java_io_mob_vision_MobVisionBridge_nativeDeliverVisionError(
     deliverVisionBinary(jenv, pid_long, "error", reason);
 }
 
+// GetObjectArrayElement is an untyped slot in mob's JNI table.
+const GetObjectArrayElementFn = *const fn (env: *jni.JNIEnv, arr: jni.JObject, index: jni.JInt) callconv(.c) jni.JObject;
+
+// {:vision, :words | :lines, [%{text, box: %{x, y, w, h}, confidence}]}.
+// `geom` carries 5 floats per item (x, y, w, h, confidence), parallel to
+// `texts`; MobVisionBridge.deliverBoxes builds both.
+export fn Java_io_mob_vision_MobVisionBridge_nativeDeliverVisionBoxes(
+    jenv: *jni.JNIEnv,
+    cls: jni.JClass,
+    pid_long: jni.JLong,
+    jtag: jni.JString,
+    texts: jni.JObject,
+    geom: jni.JObject,
+) callconv(.c) void {
+    _ = cls;
+    var pid = pidFromLong(pid_long);
+    const env = erts.enif_alloc_env() orelse return;
+    defer erts.enif_free_env(env);
+
+    const tag_c = jenv.*.GetStringUTFChars.?(jenv, jtag, null) orelse return;
+    const tag = erts.enif_make_atom(env, tag_c);
+    jenv.*.ReleaseStringUTFChars.?(jenv, jtag, tag_c);
+
+    const n: usize = @intCast(jni.getArrayLength(jenv, texts));
+    if (@as(usize, @intCast(jni.getArrayLength(jenv, geom))) != n * 5) return;
+
+    const floats_ptr = erts.enif_alloc(@max(n * 5, 1) * @sizeOf(f32)) orelse return;
+    defer erts.enif_free(floats_ptr);
+    const floats: [*]f32 = @ptrCast(@alignCast(floats_ptr));
+    if (n > 0) jni.getFloatArrayRegion(jenv, geom, 0, @intCast(n * 5), floats);
+
+    const get_element: GetObjectArrayElementFn = @ptrCast(@alignCast(jenv.*.GetObjectArrayElement.?));
+    const box_keys = [_]erts.ERL_NIF_TERM{ erts.atom(env, "x"), erts.atom(env, "y"), erts.atom(env, "w"), erts.atom(env, "h") };
+    const item_keys = [_]erts.ERL_NIF_TERM{ erts.atom(env, "text"), erts.atom(env, "box"), erts.atom(env, "confidence") };
+
+    // Built back to front so the list keeps the bridge's reading order.
+    var list = erts.makeList(env, &.{});
+    var i = n;
+    while (i > 0) {
+        i -= 1;
+        const g = floats[i * 5 .. i * 5 + 5];
+        const box_vals = [_]erts.ERL_NIF_TERM{
+            erts.enif_make_double(env, g[0]),
+            erts.enif_make_double(env, g[1]),
+            erts.enif_make_double(env, g[2]),
+            erts.enif_make_double(env, g[3]),
+        };
+        const box = erts.makeMap(env, &box_keys, &box_vals) orelse return;
+
+        const jtext = get_element(jenv, texts, @intCast(i));
+        const text = utf8Binary(env, jenv, jtext);
+        if (jtext != null) jni.deleteLocalRef(jenv, jtext);
+
+        const item_vals = [_]erts.ERL_NIF_TERM{ text, box, erts.enif_make_double(env, g[4]) };
+        const item = erts.makeMap(env, &item_keys, &item_vals) orelse return;
+        list = erts.enif_make_list_cell(env, item, list);
+    }
+
+    const msg = erts.makeTuple(env, .{ erts.atom(env, "vision"), tag, list });
+    _ = erts.enif_send(null, &pid, env, msg);
+}
+
+// A Java string as an Erlang UTF-8 binary ("" when the string is null).
+fn utf8Binary(env: ?*erts.ErlNifEnv, jenv: *jni.JNIEnv, jstr: jni.JString) erts.ERL_NIF_TERM {
+    var b: erts.ErlNifBinary = undefined;
+    const c = (if (jstr != null) jenv.*.GetStringUTFChars.?(jenv, jstr, null) else null) orelse {
+        _ = erts.enif_alloc_binary(0, &b);
+        return erts.enif_make_binary(env, &b);
+    };
+    defer jenv.*.ReleaseStringUTFChars.?(jenv, jstr, c);
+    const len = std.mem.len(c);
+    _ = erts.enif_alloc_binary(len, &b);
+    @memcpy(b.data[0..len], c[0..len]);
+    return erts.enif_make_binary(env, &b);
+}
+
 // ── NIFs ──────────────────────────────────────────────────────────────────
 
 // Copy a binary/iolist arg into a null-terminated buffer. The bridge call

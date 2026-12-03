@@ -3,16 +3,18 @@
   mob_version: "~> 0.9",
   plugin_spec_version: 1,
   description: "On-device OCR / text recognition (iOS Vision, Android ML Kit)",
-  # On-device proof for `mix mob.selftest` / mob_ci: recognize_text/1 on a PNG
-  # of the word LEFT it writes and deletes (see Mob.Plugin.SelfTest).
+  # On-device proof for `mix mob.selftest` / mob_ci: recognize_text/1 with
+  # words: true on a PNG of the word LEFT it writes and deletes; passes on the
+  # text and the word's box (see Mob.Plugin.SelfTest).
   selftest: MobVision.SelfTest,
   nifs: [
     # iOS: Objective-C NIF — the Vision framework (VNRecognizeTextRequest) run
     # on a CGImage loaded from the file path. lang: :objc -> compiled -fobjc-arc;
     # platform: :ios so it isn't pulled into the Android build.
     %{module: :mob_vision_nif, native_dir: "priv/native/ios", lang: :objc, platform: :ios},
-    # Android: zig NIF bridging to io.mob.vision.MobVisionBridge (ML Kit
-    # text-recognition via InputImage.fromFilePath) — no camera, no activity.
+    # Android: zig NIF bridging to io.mob.vision.MobVisionBridge (decodes the
+    # file upright from its EXIF orientation, then ML Kit text-recognition on
+    # the bitmap) — no camera, no permission.
     %{module: :mob_vision_nif, native_dir: "priv/native/jni", lang: :zig, platform: :android}
   ],
   # No top-level :permissions capability and no android :permissions — image

@@ -19,11 +19,36 @@ defmodule MobVision.SelfTestTest do
     end
   end
 
+  # The words delivery a correct recognizer sends: LEFT boxed on the letters.
+  def left_word do
+    {x0, y0, x1, y1} = SelfTest.text_region()
+    %{text: "LEFT", box: %{x: x0, y: y0, w: x1 - x0, h: y1 - y0}, confidence: 0.9}
+  end
+
   defmodule ReadsNif do
     @moduledoc false
     def recognize_text(json) do
       MobVision.SelfTestTest.Stub.seen(json)
       send(self(), {:vision, :text, "Left\n"})
+      send(self(), {:vision, :words, [MobVision.SelfTestTest.left_word()]})
+      :ok
+    end
+  end
+
+  defmodule NoWordsNif do
+    @moduledoc false
+    def recognize_text(_json) do
+      send(self(), {:vision, :text, "LEFT"})
+      :ok
+    end
+  end
+
+  defmodule BoxOffLettersNif do
+    @moduledoc false
+    def recognize_text(_json) do
+      send(self(), {:vision, :text, "LEFT"})
+      word = %{text: "LEFT", box: %{x: 0.0, y: 0.0, w: 0.05, h: 0.05}, confidence: 0.9}
+      send(self(), {:vision, :words, [word]})
       :ok
     end
   end
@@ -73,11 +98,22 @@ defmodule MobVision.SelfTestTest do
   describe "run/3" do
     @describetag :tmp_dir
 
-    test "the recognizer reading the word passes; the PNG it read is deleted", %{tmp_dir: dir} do
+    test "the recognizer reading the word and boxing it passes; the PNG it read is deleted",
+         %{tmp_dir: dir} do
       assert run_with(ReadsNif, dir) == :pass
       assert_received {:seen, path, true}
       assert Path.dirname(path) == dir
       refute File.exists?(path)
+    end
+
+    test "the text without a words delivery fails", %{tmp_dir: dir} do
+      reason = assert_fail(run_with(NoWordsNif, dir))
+      assert reason =~ "no {:vision, :words, _}"
+    end
+
+    test "a LEFT word whose box is off the letters fails", %{tmp_dir: dir} do
+      reason = assert_fail(run_with(BoxOffLettersNif, dir))
+      assert reason =~ "with a box on the letters"
     end
 
     test "text other than the word fails, quoting what was read", %{tmp_dir: dir} do
@@ -116,6 +152,7 @@ defmodule MobVision.SelfTestTest do
   describe "await_answer/2" do
     test "the word passes regardless of case and whitespace" do
       send(self(), {:vision, :text, " l e f t "})
+      send(self(), {:vision, :words, [%{left_word() | text: "left"}]})
       assert SelfTest.await_answer(0, :ios) == :pass
     end
 
