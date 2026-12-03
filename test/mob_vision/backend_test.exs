@@ -54,7 +54,6 @@ defmodule MobVision.BackendTest do
 
       assert {:messages,
               [
-                _fake,
                 {:vision, :text, "Hydro Québec"},
                 {:vision, :words, ^words},
                 {:vision, :lines, []}
