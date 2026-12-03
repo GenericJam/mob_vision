@@ -112,8 +112,9 @@ static CGImagePropertyOrientation vision_orientation(UIImageOrientation o) {
 }
 
 // Requested codes → codes Vision supports, in order: an exact match wins
-// ("fr-FR"), else the first supported regional variant of a bare code
-// ("fr" → "fr-FR"). Unsupported codes are dropped (Vision fails the whole
+// ("fr-FR"), else the language itself or its first supported regional
+// variant ("fr" → "fr-FR"; "fr-CA" → "fr-FR" when Vision has no fr-CA).
+// Unsupported codes are dropped (Vision fails the whole
 // request on one it does not know).
 static NSArray<NSString *> *vision_languages(VNRecognizeTextRequest *req,
                                              NSArray<NSString *> *requested) {
@@ -131,9 +132,11 @@ static NSArray<NSString *> *vision_languages(VNRecognizeTextRequest *req,
                 break;
             }
         if (!hit) {
-            NSString *prefix = [[want lowercaseString] stringByAppendingString:@"-"];
+            NSString *base = [[want componentsSeparatedByString:@"-"].firstObject lowercaseString];
+            NSString *prefix = [base stringByAppendingString:@"-"];
             for (NSString *s in supported)
-                if ([[s lowercaseString] hasPrefix:prefix]) {
+                if ([[s lowercaseString] isEqualToString:base] ||
+                    [[s lowercaseString] hasPrefix:prefix]) {
                     hit = s;
                     break;
                 }
