@@ -160,7 +160,7 @@ object MobVisionBridge : io.mob.plugin.MobActivityAware {
         val raw = BitmapFactory.decodeFile(path) ?: return null
         val orientation =
             try {
-                ExifInterface(path).getAttributeInt(ExifInterface.ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+                ExifInterface(path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
             } catch (_: Throwable) {
                 ExifInterface.ORIENTATION_NORMAL
             }
