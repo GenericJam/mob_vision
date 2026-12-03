@@ -6,7 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ---
 
-## [Unreleased]
+## [0.2.0] - 2026-12-03
 
 ### Added
 - **Chinese by script on iOS.** `languages: ["zh-TW"]` (also `zh-HK`, `zh-MO`,
