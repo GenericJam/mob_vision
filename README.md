@@ -16,7 +16,7 @@ seam under `MobVision`.
 
 ```elixir
 # mix.exs
-{:mob_vision, "~> 0.1"}
+{:mob_vision, "~> 0.2"}
 
 # mob.exs
 config :mob, :plugins, [:mob_vision]
