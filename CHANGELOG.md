@@ -9,6 +9,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 ## [Unreleased]
 
 ### Added
+- **Chinese by script on iOS.** `languages: ["zh-TW"]` (also `zh-HK`, `zh-MO`,
+  `zh-Hant-*`) selects Vision's `zh-Hant`, and `zh-CN` / `zh-SG` / `zh-Hans-*`
+  select `zh-Hans`; before, any `zh-*` fell back to the first Chinese variant.
 - **`MobVision.Fake` and a host answer** (MOB-603). `config :mob_vision, backend:
   MobVision.Fake` makes `recognize_text/3` answer in `mix test` with the device's
   messages (`Fake.put_words/2`, `Fake.put_text/2`). With the default backend the
