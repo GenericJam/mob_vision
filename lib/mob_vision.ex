@@ -30,7 +30,10 @@ defmodule MobVision do
   |--|--|--|
   | iOS | `Vision` (`VNRecognizeTextRequest`, accurate) | `VNRecognizedText.boundingBox(for:)` per word, observation box per line |
   | Android | ML Kit `text-recognition` (bundled Latin model) | `Text.Element` / `Text.Line` bounding boxes and confidences |
-  | Host (`mix test`) | none: the NIF is not loaded | — |
+  | Host (`mix test`) | none: answers `{:vision, :error, "unsupported"}` | — |
+
+  For host tests, `config :mob_vision, backend: MobVision.Fake` answers with
+  the device's messages; set what a path reads with `MobVision.Fake.put_words/2`.
 
   Built to grow: face and pose detection are planned on the same Vision / ML Kit
   seam under `MobVision`.
@@ -56,7 +59,7 @@ defmodule MobVision do
   """
   @spec recognize_text(Mob.Socket.t(), Path.t(), keyword()) :: Mob.Socket.t()
   def recognize_text(socket, path, opts \\ []) when is_binary(path) do
-    :mob_vision_nif.recognize_text(encode_request(path, opts))
+    MobVision.Backend.impl().recognize_text(path, opts)
     socket
   end
 

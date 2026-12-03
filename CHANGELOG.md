@@ -9,6 +9,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 ## [Unreleased]
 
 ### Added
+- **`MobVision.Fake` and a host answer** (MOB-603). `config :mob_vision, backend:
+  MobVision.Fake` makes `recognize_text/3` answer in `mix test` with the device's
+  messages (`Fake.put_words/2`, `Fake.put_text/2`). With the default backend the
+  host no longer raises `nif_not_loaded`: it answers
+  `{:vision, :error, "unsupported"}`.
 - **Word and line boxes** (MOB-603). `recognize_text/3` takes `words: true`
   and/or `lines: true` and then also delivers `{:vision, :words, words}` and
   `{:vision, :lines, lines}` after the text: `[%{text, box: %{x, y, w, h},
