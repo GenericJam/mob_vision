@@ -45,13 +45,32 @@ arrives asynchronously.
 
 Options:
 
-- `languages: [String.t()]` — BCP-47 hints (e.g. `["en", "fr"]`). Advisory:
-  iOS prioritizes those scripts; ML Kit's default Latin recognizer ignores them.
+- `languages: [String.t()]` — BCP-47 codes in priority order (e.g.
+  `["en", "fr"]`). iOS recognizes in those languages (a bare `"fr"` picks
+  Vision's `"fr-FR"`; unsupported codes are dropped); ML Kit's Latin
+  recognizer reads English, French and other Latin-script text without a hint.
+- `words: true` — also deliver `{:vision, :words, words}` after the text.
+- `lines: true` — also deliver `{:vision, :lines, lines}` after the words.
+
+Words and lines are `[%{text: String.t(), box: %{x:, y:, w:, h:}, confidence: float}]`
+in reading order. Boxes are normalized to `0..1` relative to the image as
+displayed (EXIF orientation applied), origin top-left:
+
+```elixir
+def handle_event("index_page", %{"path" => path}, socket) do
+  {:noreply, MobVision.recognize_text(socket, path, words: true, languages: ["en", "fr"])}
+end
+
+def handle_info({:vision, :words, words}, socket) do
+  # [%{text: "Invoice", box: %{x: 0.12, y: 0.08, w: 0.2, h: 0.03}, confidence: 0.98}, ...]
+  {:noreply, Mob.Socket.assign(socket, :words, words)}
+end
+```
+
+On iOS, Vision scores whole lines, so each word carries its line's confidence.
 
 ## Limits
 
-- v1 returns the recognized **text**. Per-block bounding boxes (for
-  highlighting/overlays) are a planned follow-up.
 - The default recognizer targets **Latin** scripts. Non-Latin scripts
   (Chinese/Japanese/Korean/Devanagari) need additional ML Kit models / Vision
   language config — a follow-up.

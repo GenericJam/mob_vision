@@ -5,22 +5,25 @@ defmodule MobVision.SelfTest do
 
   One real recognition, no UI, no camera, no permission: the test renders the
   word `LEFT` in large block letters into a PNG under `Mob.data_dir/0`, calls
-  `recognize_text/1` on it, waits for the native delivery and deletes the file.
+  `recognize_text/1` on it asking for word boxes, waits for the native
+  deliveries and deletes the file.
 
     * `{:vision, :text, text}` where `text` reads `LEFT` (case and whitespace
-      ignored) passes. That answer only comes from the recognizer's success
-      path: on iOS the NIF loaded the file into a `CGImage` and
-      `VNRecognizeTextRequest` (Vision, accurate level) ran on it on a
-      background queue; on Android the zig NIF called
+      ignored), followed by `{:vision, :words, words}` with a word reading
+      `LEFT` whose box lies on the letters, passes. That answer only comes
+      from the recognizer's success path: on iOS the NIF loaded the file into
+      a `CGImage` and `VNRecognizeTextRequest` (Vision, accurate level) ran on
+      it on a background queue; on Android the zig NIF called
       `MobVisionBridge.recognize_text` through JNI (so `nativeRegister` ran
-      and the bootstrap handed the bridge an Activity), `InputImage.fromFilePath`
-      decoded the file and ML Kit's bundled Latin recognizer read it. Both
+      and the bootstrap handed the bridge an Activity), the bridge decoded the
+      file and ML Kit's bundled Latin recognizer read it. Both
       recognizers run fully on device and offline (Vision ships with iOS, the
       ML Kit model is in the `text-recognition` artifact, not a Play services
       download), so an iOS simulator and an Android emulator are expected to
       pass like a phone.
     * Any other text, including `""`, is a failure: the pipeline ran but did
-      not read a clean, high-contrast word.
+      not read a clean, high-contrast word. So is a words list without `LEFT`,
+      or with its box away from where the letters are drawn.
     * `{:vision, :error, reason}` is a failure: `"no_activity"` (Android: the
       bootstrap never called `setActivity`), `"no_image"` (the native side
       could not open the file the test just wrote) or the recognizer's own
@@ -71,7 +74,7 @@ defmodule MobVision.SelfTest do
   end
 
   defp recognize(nif, path, platform, timeout) do
-    case nif.recognize_text(MobVision.encode_request(path, [])) do
+    case nif.recognize_text(MobVision.encode_request(path, words: true)) do
       :ok ->
         await_answer(timeout, platform)
 
@@ -98,7 +101,7 @@ defmodule MobVision.SelfTest do
     receive do
       {:vision, :text, text} when is_binary(text) ->
         if normalize(text) =~ @word do
-          :pass
+          await_words(timeout, platform)
         else
           {:fail,
            "recognize_text/1 on #{platform} read #{inspect(text)} from an image of " <>
@@ -125,6 +128,51 @@ defmodule MobVision.SelfTest do
          "recognize_text/1 on #{platform} returned :ok but nothing was delivered " <>
            "within #{timeout} ms, expected {:vision, :text, _}"}
     end
+  end
+
+  # After the text: the words delivery, with the word on the letters.
+  defp await_words(timeout, platform) do
+    receive do
+      {:vision, :words, words} when is_list(words) ->
+        if Enum.any?(words, &word_on_letters?/1) do
+          :pass
+        else
+          {:fail,
+           "recognize_text/1 on #{platform} delivered words #{inspect(words)}, expected " <>
+             "#{@word} with a box on the letters (#{inspect(text_region())})"}
+        end
+
+      {:vision, :error, reason} ->
+        {:fail,
+         "recognize_text/1 on #{platform} read the text, then delivered error " <>
+           "#{inspect(reason)} instead of the words"}
+    after
+      timeout ->
+        {:fail,
+         "recognize_text/1 on #{platform} delivered the text but no {:vision, :words, _} " <>
+           "within #{timeout} ms"}
+    end
+  end
+
+  defp word_on_letters?(%{text: text, box: %{x: x, y: y, w: w, h: h}}) do
+    {x0, y0, x1, y1} = text_region()
+    cx = x + w / 2
+    cy = y + h / 2
+
+    normalize(text) == @word and cx > x0 and cx < x1 and cy > y0 and cy < y1 and
+      w > (x1 - x0) / 2
+  end
+
+  defp word_on_letters?(_), do: false
+
+  @doc false
+  # Where image/0 draws the letters, normalized {x0, y0, x1, y1} (top-left origin).
+  @spec text_region() :: {float(), float(), float(), float()}
+  def text_region do
+    letters_wide = String.length(@word) * 6 - 1
+    cols = letters_wide + 2 * @margin
+    rows = 7 + 2 * @margin
+    {@margin / cols, @margin / rows, (@margin + letters_wide) / cols, (@margin + 7) / rows}
   end
 
   defp normalize(text), do: text |> String.upcase() |> String.replace(~r/\s+/u, "")
